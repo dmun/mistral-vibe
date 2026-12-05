@@ -24,12 +24,18 @@ pub(crate) fn draw_loading_area(app: &mut App, f: &mut Frame, area: Rect, screen
     let [_, main_area] =
         Layout::vertical([Constraint::Length(extra_top), Constraint::Fill(1)]).areas(area);
     let tip_top_y = area.y;
-    // A squeezed area keeps the loading row: the block only gets the rows beyond it.
-    let block = notice_block(app, main_area.width).min(main_area.height.saturating_sub(2));
+    // A slim idle bar has no painted loading row: its tip may take the whole row area.
+    let painted = row_painted(app, main_area.width);
+    let block =
+        notice_block(app, main_area.width).min(main_area.height.saturating_sub(if painted {
+            2
+        } else {
+            tip_rows.max(1)
+        }));
     let [row_area, block_area] =
         Layout::vertical([Constraint::Fill(1), Constraint::Length(block)]).areas(main_area);
     let inline_tip = tip_rows > 0 && !tip_above;
-    let inline_height = tip_rows.min(row_area.height.saturating_sub(1));
+    let inline_height = tip_rows.min(row_area.height.saturating_sub(u16::from(painted)));
     // Beside a rail or inline tip, a one-row notice sits on the row above it instead of squeezing it.
     let above_rail =
         block == 0 && row_area.height > 1 && (!crate::rail::items(app).is_empty() || inline_tip);
@@ -97,9 +103,12 @@ pub(crate) fn draw_loading_area(app: &mut App, f: &mut Frame, area: Rect, screen
     }
 }
 
-/// Available columns for a tip: leaves room when a one-row notice shares the top row beside a rail.
+/// Available columns for a tip: narrower when a one-row notice shares the tip's row.
 fn tip_width(app: &App, width: u16) -> u16 {
-    if row1_occupied(app) && !crate::rail::items(app).is_empty() && notice_block(app, width) == 0 {
+    // A rail row and a slim idle bar both share their row with a right-aligned notice.
+    let beside_notice = (row1_occupied(app) && !crate::rail::items(app).is_empty())
+        || (!app.view.transcript.is_empty() && !row_painted(app, width));
+    if beside_notice && notice_block(app, width) == 0 {
         let notice_w = notice::width(app);
         if notice_w > 0 {
             return width.saturating_sub(notice_w.min(width) + 2);
@@ -126,19 +135,32 @@ fn notice_block(app: &App, width: u16) -> u16 {
     notice::block_rows(app, width.saturating_sub(others), width)
 }
 
-/// Loading-area height: a 1-row tip reuses the reserved row; only a 2-row wrapped tip adds 1 row.
+/// Whether the loading row paints (spinner, rail, queue hints, narrator, startup failure, or a viewed child's status), keeping its top padding.
+fn row_painted(app: &App, width: u16) -> bool {
+    row1_occupied(app)
+        || narrator::width(app) > 0
+        || loading::failure::rows(app, width) > 0
+        || loading::active(app, width)
+}
+
+/// Loading-area height: a painted loading row keeps its padding; an idle bar slims to the tip alone.
 pub(crate) fn loading_height(app: &App, width: u16, screen_height: u16) -> u16 {
-    let base = if app.view.transcript.is_empty() { 3 } else { 2 };
     let line = loading_line_width(app, width);
     let rows = loading::failure::rows(app, width).max(loading::rows(app, line));
     let tip_rows = user_hint::rows(app, tip_width(app, width), screen_height);
+    let block = notice_block(app, width);
+    // Slim idle bar: with nothing painting on the loading row, the tip is the bar's only content.
+    if !app.view.transcript.is_empty() && !row_painted(app, line) {
+        return tip_rows.max(1) + block;
+    }
+    let base = if app.view.transcript.is_empty() { 3 } else { 2 };
     if tip_rows == 0 {
-        return base.max(rows.saturating_add(1)) + notice_block(app, width);
+        return base.max(rows.saturating_add(1)) + block;
     }
     if row1_occupied(app) {
-        base.max(rows.saturating_add(1)) + notice_block(app, width) + tip_rows.saturating_sub(1)
+        base.max(rows.saturating_add(1)) + block + tip_rows.saturating_sub(1)
     } else {
-        base.max(rows.max(tip_rows).saturating_add(1)) + notice_block(app, width)
+        base.max(rows.max(tip_rows).saturating_add(1)) + block
     }
 }
 

@@ -219,6 +219,11 @@ pub fn draw(app: &App, f: &mut Frame, area: Rect) {
     }
 }
 
+/// Whether the loading line paints at `width`: spinner, queue hints, or a viewed child's status.
+pub fn active(app: &App, width: u16) -> bool {
+    line::spans(app, width).is_some()
+}
+
 /// The rows the loading line takes at `width`, its hints wrapped instead of cut.
 pub fn rows(app: &App, width: u16) -> u16 {
     line::spans(app, width).map_or(1, |spans| wrap::rows(spans, width).len().max(1) as u16)

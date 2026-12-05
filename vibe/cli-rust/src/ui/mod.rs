@@ -189,7 +189,7 @@ pub fn input_box_height(app: &App, area_width: u16, area_height: u16) -> u16 {
     let input = &app.chat_input;
     let lines =
         composer_layout::capped_height(&input.input, input.mode.marker(), area_width, max_content);
-    lines.clamp(3, max_content) + 2
+    lines.clamp(1, max_content) + 2
 }
 
 /// Transcript rows an expanded rail window leaves above the loading row.
@@ -204,7 +204,7 @@ fn draw_base(app: &mut App, f: &mut Frame, area: ratatui::layout::Rect) {
     // Paint the theme background on every cell first, since widgets set only fg.
     f.buffer_mut().set_style(area, theme::screen_style());
 
-    // `#loading-area`: 3 rows on a fresh session (narrator/hint), else 2.
+    // `#loading-area`: 3 rows on a fresh session (narrator/hint), else 2, or 1 when idle with nothing to show.
     let loading_height = loading_height(app, area.width, area.height);
     // The shared slash-command/file popup sits above the input box.
     completion_popup::reconcile_scroll(app, area.width);
